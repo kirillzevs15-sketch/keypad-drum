@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#111111">
+<title>KEYPAD — цифровая клавиатура</title>
+<style>
+:root{color-scheme:dark;--bg:#101010;--panel:#191919;--key:#242424;--line:#353535;--white:#f4f4f4;--muted:#929292;--accent:#fff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#292929 0,#151515 42%,#0d0d0d 100%);color:var(--white);font-family:Inter,Arial,sans-serif;display:grid;place-items:center;padding:24px}
+.app{width:min(100%,440px)}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
+.brand{font-size:13px;font-weight:800;letter-spacing:4px}
+.status{font-size:11px;color:var(--muted);letter-spacing:1.5px}
+.card{background:linear-gradient(145deg,#1d1d1d,#141414);border:1px solid #333;border-radius:26px;padding:24px;box-shadow:0 24px 70px #0009}
+.heading{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px}
+h1{font-size:24px;margin:0 0 6px;letter-spacing:-.7px}
+.sub{color:var(--muted);font-size:12px}
+.pill{border:1px solid #444;border-radius:30px;padding:7px 10px;font-size:10px;color:#ccc;letter-spacing:1px}
+.display{height:74px;border-radius:15px;background:#0b0b0b;border:1px solid #303030;margin-bottom:17px;display:flex;align-items:center;justify-content:space-between;padding:0 18px}
+.display small{display:block;color:#777;font-size:10px;letter-spacing:1.5px;margin-bottom:5px}
+#last{font-size:24px;font-weight:700;letter-spacing:2px}
+#displayHint{font-size:11px;color:#777;text-align:right}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
+.key{position:relative;min-height:84px;border:1px solid #3a3a3a;border-radius:17px;background:linear-gradient(145deg,#2b2b2b,#1d1d1d);color:#f7f7f7;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:transform .12s,border-color .12s,background .12s,box-shadow .12s;user-select:none;outline:none}
+.key:hover{border-color:#777;background:linear-gradient(145deg,#353535,#222)}
+.key:active,.key.active{transform:scale(.96);background:#f2f2f2;color:#111;border-color:#fff;box-shadow:0 0 24px #fff5}
+.key.held{background:#fff!important;color:#080808!important;border-color:#fff!important;box-shadow:0 0 30px #fff9, inset 0 0 0 2px #111!important}
+.key.held .digit,.key.held small{color:#080808!important}
+.key.held .dot{background:#111!important;box-shadow:0 0 0 2px #111!important}
+.digit{font-size:27px;font-weight:650;line-height:1}
+.key small{font-size:9px;color:#999;letter-spacing:1px}
+.key.active small{color:#555}
+.dot{position:absolute;top:10px;right:11px;width:6px;height:6px;border-radius:50%;background:#555}
+.key.has-sound .dot{background:#eee;box-shadow:0 0 8px #fff}
+.actions{display:flex;gap:10px;margin-top:17px}
+.action{flex:1;background:#202020;border:1px solid #3b3b3b;color:#eee;border-radius:12px;padding:12px 10px;font-size:11px;cursor:pointer}
+.action:hover{background:#303030}
+.action.primary{background:#eee;color:#111;border-color:#eee;font-weight:700}
+.help{margin:17px 3px 0;color:#858585;font-size:11px;line-height:1.6}
+.footer{display:flex;justify-content:space-between;color:#666;font-size:9px;letter-spacing:1.5px;margin:16px 5px 0}
+.file{display:none}
+@media(max-width:420px){body{padding:14px}.card{padding:18px}.key{min-height:78px}}
+</style>
+</head>
+<body>
+<main class="app">
+  <div class="top"><div class="brand">KEYPAD<span style="color:#777"> / 09</span></div><div class="status">SOUND PAD</div></div>
+  <section class="card">
+    <div class="heading"><div><h1>Цифровая панель</h1><div class="sub">Назначь свой звук каждой цифре</div></div><div class="pill">MONOCHROME</div></div>
+    <div class="display"><div><small>ПОСЛЕДНЯЯ КНОПКА</small><div id="last">—</div></div><div id="displayHint">Нажми цифру<br>или загрузи звук</div></div>
+    <div class="keys" id="keys"></div>
+    <div class="actions">
+      <button class="action primary" id="uploadAll">＋ Загрузить звуки</button>
+      <button class="action" id="clearAll">Сбросить всё</button>
+    </div>
+    <input class="file" id="multiFiles" type="file" accept="audio/*" multiple>
+    <div class="help">Нажми на цифру, чтобы воспроизвести её звук. Чтобы назначить звук — нажми правой кнопкой по цифре или выбери файл через кнопку загрузки. Поддерживаются аудиофайлы с устройства.</div>
+  </section>
+  <div class="footer"><span>PERSONAL SOUND PAD</span><span>1 — 9</span></div>
+</main>
+<script>
+const keysEl=document.getElementById('keys');
+const sounds={};
+const labels=['ONE','TWO','THREE','FOUR','FIVE','SIX','SEVEN','EIGHT','NINE'];
+let lastObjectUrl=null;
+for(let n=1;n<=9;n++){
+ const b=document.createElement('button');b.className='key';b.type='button';b.dataset.num=n;
+ b.innerHTML=`<span class="dot"></span><span class="digit">${n}</span><small>${labels[n-1]}</small>`;
+ b.addEventListener('click',()=>play(n));
+ b.addEventListener('contextmenu',e=>{e.preventDefault();chooseFor(n)});
+ keysEl.appendChild(b);
+}
+function setSound(n,file){
+ if(sounds[n])URL.revokeObjectURL(sounds[n].url);
+ const url=URL.createObjectURL(file);sounds[n]={url,name:file.name};
+ const b=document.querySelector(`[data-num="${n}"]`);b.classList.add('has-sound');
+ b.querySelector('small').textContent='SOUND SET';
+ document.getElementById('displayHint').textContent='Звук назначен';
+}
+function play(n){
+ const b=document.querySelector(`[data-num="${n}"]`);
+ b.classList.add('active');setTimeout(()=>b.classList.remove('active'),170);
+ document.getElementById('last').textContent=n;
+ document.getElementById('displayHint').textContent=sounds[n]?sounds[n].name:'Звук не назначен';
+ if(sounds[n]){const a=new Audio(sounds[n].url);a.play().catch(()=>{});}
+ else{
+   try{const ctx=new (window.AudioContext||window.webkitAudioContext)();const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.value=220+n*45;gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.16,ctx.currentTime+.012);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.19);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.2);osc.onended=()=>ctx.close();}catch(e){}
+ }
+}
+function chooseFor(n){
+ const input=document.createElement('input');input.type='file';input.accept='audio/*';
+ input.onchange=()=>{if(input.files[0])setSound(n,input.files[0]);};input.click();
+}
+document.getElementById('uploadAll').onclick=()=>document.getElementById('multiFiles').click();
+document.getElementById('multiFiles').onchange=e=>{
+ const files=[...e.target.files];
+ files.slice(0,9).forEach((f,i)=>setSound(i+1,f));
+ e.target.value='';
+};
+document.getElementById('clearAll').onclick=()=>{
+ for(const n in sounds)URL.revokeObjectURL(sounds[n].url);
+ for(let n=1;n<=9;n++){delete sounds[n];const b=document.querySelector(`[data-num="${n}"]`);b.classList.remove('has-sound');b.querySelector('small').textContent=labels[n-1];}
+ document.getElementById('last').textContent='—';document.getElementById('displayHint').textContent='Нажми цифру или загрузи звук';
+};
+const heldKeys=new Map();
+function getDigitFromEvent(e){
+  const match=/^Numpad([1-9])$/.exec(e.code);
+  return match?Number(match[1]):(/^[1-9]$/.test(e.key)?Number(e.key):0);
+}
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey) return;
+  const digit=getDigitFromEvent(e);
+  if(!digit) return;
+  e.preventDefault();
+  if(e.repeat) return;
+  play(digit);
+  const b=document.querySelector(`[data-num="${digit}"]`);
+  const timer=setTimeout(()=>b.classList.add('held'),380);
+  heldKeys.set(e.code,{timer,b});
+});
+document.addEventListener('keyup',e=>{
+  const item=heldKeys.get(e.code);
+  if(item){clearTimeout(item.timer);item.b.classList.remove('held');heldKeys.delete(e.code);}
+});
+window.addEventListener('blur',()=>{
+  for(const item of heldKeys.values()){clearTimeout(item.timer);item.b.classList.remove('held');}
+  heldKeys.clear();
+});
+</script>
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#111111">
+<title>KEYPAD — цифровая клавиатура</title>
+<style>
+:root{color-scheme:dark;--bg:#101010;--panel:#191919;--key:#242424;--line:#353535;--white:#f4f4f4;--muted:#929292;--accent:#fff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#292929 0,#151515 42%,#0d0d0d 100%);color:var(--white);font-family:Inter,Arial,sans-serif;display:grid;place-items:center;padding:24px}
+.app{width:min(100%,440px)}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
+.brand{font-size:13px;font-weight:800;letter-spacing:4px}
+.status{font-size:11px;color:var(--muted);letter-spacing:1.5px}
+.card{background:linear-gradient(145deg,#1d1d1d,#141414);border:1px solid #333;border-radius:26px;padding:24px;box-shadow:0 24px 70px #0009}
+.heading{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px}
+h1{font-size:24px;margin:0 0 6px;letter-spacing:-.7px}
+.sub{color:var(--muted);font-size:12px}
+.pill{border:1px solid #444;border-radius:30px;padding:7px 10px;font-size:10px;color:#ccc;letter-spacing:1px}
+.display{height:74px;border-radius:15px;background:#0b0b0b;border:1px solid #303030;margin-bottom:17px;display:flex;align-items:center;justify-content:space-between;padding:0 18px}
+.display small{display:block;color:#777;font-size:10px;letter-spacing:1.5px;margin-bottom:5px}
+#last{font-size:24px;font-weight:700;letter-spacing:2px}
+#displayHint{font-size:11px;color:#777;text-align:right}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
+.key{position:relative;min-height:84px;border:1px solid #3a3a3a;border-radius:17px;background:linear-gradient(145deg,#2b2b2b,#1d1d1d);color:#f7f7f7;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:transform .12s,border-color .12s,background .12s,box-shadow .12s;user-select:none;outline:none}
+.key:hover{border-color:#777;background:linear-gradient(145deg,#353535,#222)}
+.key:active,.key.active{transform:scale(.96);background:#f2f2f2;color:#111;border-color:#fff;box-shadow:0 0 24px #fff5}
+.key.held{background:#fff!important;color:#080808!important;border-color:#fff!important;box-shadow:0 0 30px #fff9, inset 0 0 0 2px #111!important}
+.key.held .digit,.key.held small{color:#080808!important}
+.key.held .dot{background:#111!important;box-shadow:0 0 0 2px #111!important}
+.digit{font-size:27px;font-weight:650;line-height:1}
+.key small{font-size:9px;color:#999;letter-spacing:1px}
+.key.active small{color:#555}
+.dot{position:absolute;top:10px;right:11px;width:6px;height:6px;border-radius:50%;background:#555}
+.key.has-sound .dot{background:#eee;box-shadow:0 0 8px #fff}
+.actions{display:flex;gap:10px;margin-top:17px}
+.action{flex:1;background:#202020;border:1px solid #3b3b3b;color:#eee;border-radius:12px;padding:12px 10px;font-size:11px;cursor:pointer}
+.action:hover{background:#303030}
+.action.primary{background:#eee;color:#111;border-color:#eee;font-weight:700}
+.help{margin:17px 3px 0;color:#858585;font-size:11px;line-height:1.6}
+.footer{display:flex;justify-content:space-between;color:#666;font-size:9px;letter-spacing:1.5px;margin:16px 5px 0}
+.file{display:none}
+@media(max-width:420px){body{padding:14px}.card{padding:18px}.key{min-height:78px}}
+</style>
+</head>
+<body>
+<main class="app">
+  <div class="top"><div class="brand">KEYPAD<span style="color:#777"> / 09</span></div><div class="status">SOUND PAD</div></div>
+  <section class="card">
+    <div class="heading"><div><h1>Цифровая панель</h1><div class="sub">Назначь свой звук каждой цифре</div></div><div class="pill">MONOCHROME</div></div>
+    <div class="display"><div><small>ПОСЛЕДНЯЯ КНОПКА</small><div id="last">—</div></div><div id="displayHint">Нажми цифру<br>или загрузи звук</div></div>
+    <div class="keys" id="keys"></div>
+    <div class="actions">
+      <button class="action primary" id="uploadAll">＋ Загрузить звуки</button>
+      <button class="action" id="clearAll">Сбросить всё</button>
+    </div>
+    <input class="file" id="multiFiles" type="file" accept="audio/*" multiple>
+    <div class="help">Нажми на цифру, чтобы воспроизвести её звук. Чтобы назначить звук — нажми правой кнопкой по цифре или выбери файл через кнопку загрузки. Поддерживаются аудиофайлы с устройства.</div>
+  </section>
+  <div class="footer"><span>PERSONAL SOUND PAD</span><span>1 — 9</span></div>
+</main>
+<script>
+const keysEl=document.getElementById('keys');
+const sounds={};
+const labels=['ONE','TWO','THREE','FOUR','FIVE','SIX','SEVEN','EIGHT','NINE'];
+let lastObjectUrl=null;
+for(let n=1;n<=9;n++){
+ const b=document.createElement('button');b.className='key';b.type='button';b.dataset.num=n;
+ b.innerHTML=`<span class="dot"></span><span class="digit">${n}</span><small>${labels[n-1]}</small>`;
+ b.addEventListener('click',()=>play(n));
+ b.addEventListener('contextmenu',e=>{e.preventDefault();chooseFor(n)});
+ keysEl.appendChild(b);
+}
+function setSound(n,file){
+ if(sounds[n])URL.revokeObjectURL(sounds[n].url);
+ const url=URL.createObjectURL(file);sounds[n]={url,name:file.name};
+ const b=document.querySelector(`[data-num="${n}"]`);b.classList.add('has-sound');
+ b.querySelector('small').textContent='SOUND SET';
+ document.getElementById('displayHint').textContent='Звук назначен';
+}
+function play(n){
+ const b=document.querySelector(`[data-num="${n}"]`);
+ b.classList.add('active');setTimeout(()=>b.classList.remove('active'),170);
+ document.getElementById('last').textContent=n;
+ document.getElementById('displayHint').textContent=sounds[n]?sounds[n].name:'Звук не назначен';
+ if(sounds[n]){const a=new Audio(sounds[n].url);a.play().catch(()=>{});}
+ else{
+   try{const ctx=new (window.AudioContext||window.webkitAudioContext)();const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.value=220+n*45;gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.16,ctx.currentTime+.012);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.19);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.2);osc.onended=()=>ctx.close();}catch(e){}
+ }
+}
+function chooseFor(n){
+ const input=document.createElement('input');input.type='file';input.accept='audio/*';
+ input.onchange=()=>{if(input.files[0])setSound(n,input.files[0]);};input.click();
+}
+document.getElementById('uploadAll').onclick=()=>document.getElementById('multiFiles').click();
+document.getElementById('multiFiles').onchange=e=>{
+ const files=[...e.target.files];
+ files.slice(0,9).forEach((f,i)=>setSound(i+1,f));
+ e.target.value='';
+};
+document.getElementById('clearAll').onclick=()=>{
+ for(const n in sounds)URL.revokeObjectURL(sounds[n].url);
+ for(let n=1;n<=9;n++){delete sounds[n];const b=document.querySelector(`[data-num="${n}"]`);b.classList.remove('has-sound');b.querySelector('small').textContent=labels[n-1];}
+ document.getElementById('last').textContent='—';document.getElementById('displayHint').textContent='Нажми цифру или загрузи звук';
+};
+const heldKeys=new Map();
+function getDigitFromEvent(e){
+  const match=/^Numpad([1-9])$/.exec(e.code);
+  return match?Number(match[1]):(/^[1-9]$/.test(e.key)?Number(e.key):0);
+}
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey) return;
+  const digit=getDigitFromEvent(e);
+  if(!digit) return;
+  e.preventDefault();
+  if(e.repeat) return;
+  play(digit);
+  const b=document.querySelector(`[data-num="${digit}"]`);
+  const timer=setTimeout(()=>b.classList.add('held'),380);
+  heldKeys.set(e.code,{timer,b});
+});
+document.addEventListener('keyup',e=>{
+  const item=heldKeys.get(e.code);
+  if(item){clearTimeout(item.timer);item.b.classList.remove('held');heldKeys.delete(e.code);}
+});
+window.addEventListener('blur',()=>{
+  for(const item of heldKeys.values()){clearTimeout(item.timer);item.b.classList.remove('held');}
+  heldKeys.clear();
+});
+</script>
+<script src="script.js"></script>
+</body>
+</html>
